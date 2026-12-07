@@ -1,8 +1,13 @@
 #include <LiquidCrystal.h>
 #include <AccelStepper.h>
+#include <Servo.h>
 
 // LCD: LiquidCrystal(rs, enable, d4, d5, d6, d7)
 LiquidCrystal lcd(7, 6, 5, 4, 3, 2);
+
+// SERVO
+const int SERVO_PIN = 0;
+Servo servo;
 
 // ==> STEPPER
 // Stepper driver pins
@@ -14,6 +19,8 @@ const int L2_DIR_PIN  = 11;
 
 const int L3_STEP_PIN = 12;
 const int L3_DIR_PIN  = 13;
+
+
 
 AccelStepper stepper1(AccelStepper::DRIVER, L1_STEP_PIN, L1_DIR_PIN);
 AccelStepper stepper2(AccelStepper::DRIVER, L2_STEP_PIN, L2_DIR_PIN);
@@ -38,7 +45,7 @@ int   analogReading = 0;
 float vMeasured     = 0;
 float rUnknown      = 0;
 
-void measureAndShow() {
+float measureAndShow() {
   analogReading = analogRead(analogPin);
 
   lcd.setCursor(0, 1);
@@ -51,11 +58,13 @@ void measureAndShow() {
     if (rUnknown > 999.99) {
       lcd.print(rUnknown / 1000.0);
       lcd.print(" K Ohm   ");
+      return rUnknown
     } else {
       lcd.print(rUnknown);
       lcd.print(" Ohm     ");
     }
   }
+  return -1.0
 }
 
 void moveSteps(AccelStepper stepper, long steps) {
@@ -87,6 +96,9 @@ void setup() {
   lcd.begin(16, 2);
   lcd.setCursor(0, 0);
   lcd.print("Resistance Meter");
+
+  servo.attach(SERVO_PIN);
+  servo.write(90);          // start position
 }
 
 void loop() {
