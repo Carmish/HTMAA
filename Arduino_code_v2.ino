@@ -158,19 +158,19 @@ void showSortedTo(int layer, int bin) {
   }
 }
 
-// Sets the target of the right layer. Does not move it yet.
+// Sets the targets. Does not move anything yet.
 void sortResistor(float ohm) {
-  if (ohm == NO_READING) {
-    showSortedTo(0, 0);       // nothing to sort
-    return;
-  }
+  if (ohm == NO_READING) { showSortedTo(0, 0); return; }
 
   int layer = layerFor(ohm);
-  int bin;
+  const Layer &L = (layer == 1) ? L1 : (layer == 2) ? L2 : L3;
+  int bin = binFor(L, ohm);
 
-  if (layer == 1)      { bin = binFor(L1, ohm); moveToBin(layers[0], bin); }
-  else if (layer == 2) { bin = binFor(L2, ohm); moveToBin(layers[1], bin); }
-  else                 { bin = binFor(L3, ohm); moveToBin(layers[2], bin); }
+  moveToBin(layers[layer - 1], bin);
+
+  // home all higher layers (layer 1 homes 2 and 3, layer 2 homes 3)
+  for (int i = layer; i < NUM_LAYERS; i++) moveToBin(layers[i], 0);
+
   showSortedTo(layer, bin);
 }
 
@@ -187,12 +187,6 @@ void runAllToPosition() {
       }
     }
   }
-}
-
-// Sends every layer back to its dead slot (step 0).
-void homeAllLayers() {
-  for (int i = 0; i < NUM_LAYERS; i++) layers[i].moveTo(0);
-  runAllToPosition();
 }
 
 // Moves the servo gradually to the target angle. msg is optional.
@@ -240,16 +234,9 @@ void loop() {
   delay(500);
   float ohm = measureAndShow();
 
-  // nothing in the holder: wait and measure again
-  if (ohm == NO_READING) {
-    showSortedTo(0, 0);
-    delay(200);
-    return;
-  }
-
   // set the target for the right layer, then move it there
   sortResistor(ohm);
-  // runAllToPosition();
+  runAllToPosition();
 
   // // servo lifts and throws the resistor to the bin
   servoThrow();
@@ -258,7 +245,4 @@ void loop() {
   // // open servo again for the next resistor
   servoOpen();
   delay(500);
-
-  // // return all layers to the dead slot
-  // homeAllLayers();
 }
