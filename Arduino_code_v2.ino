@@ -22,8 +22,8 @@ LiquidCrystal lcd(7, 6, 5, 4, 3, 2);
 const int SERVO_PIN    = A1;
 
 const int OPEN_ANGLE   = 90;
-const int THROW_ANGLE  = 180;
-const int PRESS_ANGLE  = 0;
+const int THROW_ANGLE  = 0;
+const int PRESS_ANGLE  = 180;
 const int START_ANGLE  = OPEN_ANGLE;
 
 const int SERVO_STEP   = 2;   // degrees per update
@@ -45,7 +45,8 @@ const float STEPPER_ACCELERATION = 2000;
 
 const int  USABLE_BINS     = 7;                                  // bins 1 to 7
 const int  SLOTS_PER_LAYER = 8;                                  // bin 0 is dead
-const long STEPS_PER_SLOT  = STEPS_PER_REV;    // 400
+const long STEPS_PER_SLOT  = STEPS_PER_REV;                      // 1 motor revolution = 1 bin (gears)
+const long STEPS_PER_CIRCLE = STEPS_PER_SLOT * SLOTS_PER_LAYER;  // one full turn of the layer
 
 // layers[0] = L1, layers[1] = L2, layers[2] = L3
 AccelStepper layers[NUM_LAYERS] = {
@@ -136,6 +137,14 @@ long stepsForBin(int bin) {
   return (long)bin * STEPS_PER_SLOT;
 }
 
+// Moves a layer to a bin by the shortest way around the circle.
+void moveToBin(AccelStepper &stepper, int bin) {
+  long diff = (stepsForBin(bin) - stepper.currentPosition()) % STEPS_PER_CIRCLE;
+  if (diff >  STEPS_PER_CIRCLE / 2) diff -= STEPS_PER_CIRCLE;
+  if (diff < -STEPS_PER_CIRCLE / 2) diff += STEPS_PER_CIRCLE;
+  stepper.move(diff);
+}
+
 void showSortedTo(int layer, int bin) {
   lcd.setCursor(0, 0);
   if (layer == 0 || bin == 0) {
@@ -159,10 +168,9 @@ void sortResistor(float ohm) {
   int layer = layerFor(ohm);
   int bin;
 
-  if (layer == 1)      { bin = binFor(L1, ohm); layers[0].moveTo(stepsForBin(bin)); }
-  else if (layer == 2) { bin = binFor(L2, ohm); layers[1].moveTo(stepsForBin(bin)); }
-  else                 { bin = binFor(L3, ohm); layers[2].moveTo(stepsForBin(bin)); }
-
+  if (layer == 1)      { bin = binFor(L1, ohm); moveToBin(layers[0], bin); }
+  else if (layer == 2) { bin = binFor(L2, ohm); moveToBin(layers[1], bin); }
+  else                 { bin = binFor(L3, ohm); moveToBin(layers[2], bin); }
   showSortedTo(layer, bin);
 }
 
