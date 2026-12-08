@@ -83,10 +83,32 @@ void showResistance(float ohm) {
   }
 }
 
+const float STABLE_WITHIN_PERCENT = 2.0;   // readings must differ by less than this %
+const int   STABLE_READINGS       = 5;     // how many times in a row
+
 float measureAndShow() {
-  float ohm = readResistance();
-  showResistance(ohm);
-  return ohm;
+  lcd.setCursor(0, 0);
+  lcd.print("Measuring...     ");
+
+  float last = readResistance();
+  int stable = 0;
+
+  for (int tries = 0; tries < 60 && stable < STABLE_READINGS; tries++) {
+    delay(500);
+    float now = readResistance();
+    showResistance(now);
+
+    if (now == NO_READING || last == NO_READING) { last = now; break; }
+
+    float changePercent = abs(now - last) / last * 100.0;
+
+    if (changePercent < STABLE_WITHIN_PERCENT) stable++;
+    else stable = 0;
+
+    last = now;
+  }
+
+  return last;
 }
 
 // ---------- Sorting ----------
@@ -119,7 +141,7 @@ void showSortedTo(int layer, int bin) {
   if (layer == 0 || bin == 0) {
     lcd.print("Not sorted      ");
   } else {
-    lcd.print("Sorted L");
+    lcd.print("Sorting L");
     lcd.print(layer);
     lcd.print(" Bin ");
     lcd.print(bin);
@@ -191,11 +213,12 @@ void setup() {
 
   servo.attach(SERVO_PIN);
   servo.write(START_ANGLE);  // jumps to start position at full speed
-  delay(500);                // let it arrive
+  delay(1000);                // let it arrive
 }
 
 void loop() {
   // measure resistor and display measurement
+  moveAngle(PRESS_ANGLE);
   delay(500);
   float ohm = measureAndShow();
 
