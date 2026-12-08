@@ -98,7 +98,7 @@ float measureAndShow() {
     float now = readResistance();
     showResistance(now);
 
-    if (now == NO_READING || last == NO_READING) { last = now; break; }
+    if (now == NO_READING) { continue; }
 
     float changePercent = abs(now - last) / last * 100.0;
 
@@ -187,16 +187,8 @@ void homeAllLayers() {
   runAllToPosition();
 }
 
-// Prints text on row 0 and pads it to 16 characters, so old text is overwritten.
-void showStatus(const char* msg) {
-  lcd.setCursor(0, 0);
-  lcd.print(msg);
-  for (int i = strlen(msg); i < 16; i++) lcd.print(' ');
-}
-
 // Moves the servo gradually to the target angle. msg is optional.
-void moveAngle(int angle, const char* msg = nullptr, int stepDelay = SERVO_DELAY) {
-  if (msg) showStatus(msg);
+void moveAngle(int angle, int stepDelay = SERVO_DELAY) {
   angle = constrain(angle, 0, 180);
 
   while (currentAngle != angle) {
@@ -207,9 +199,15 @@ void moveAngle(int angle, const char* msg = nullptr, int stepDelay = SERVO_DELAY
   }
 }
 
-void servoOpen()  { moveAngle(OPEN_ANGLE,  "Opening..."); }
-void servoThrow() { moveAngle(THROW_ANGLE, "Throwing..."); }
-void servoPress() { moveAngle(PRESS_ANGLE, "Pressing..."); }
+void showLine(int row, const char* msg) {
+  lcd.setCursor(0, row);
+  lcd.print(msg);
+  for (int i = strlen(msg); i < 16; i++) lcd.print(' ');
+}
+
+void servoOpen()  { showLine(0, "Opening..."); showLine(1, ""); moveAngle(OPEN_ANGLE); }
+void servoThrow() { showLine(0, "Throwing..."); moveAngle(THROW_ANGLE); }
+void servoPress() { showLine(0, "Pressing..."); moveAngle(PRESS_ANGLE); }
 
 // ---------- Arduino entry points ----------
 void setup() {
@@ -243,7 +241,7 @@ void loop() {
 
   // set the target for the right layer, then move it there
   sortResistor(ohm);
-  runAllToPosition();
+  // runAllToPosition();
 
   // // servo lifts and throws the resistor to the bin
   servoThrow();
@@ -254,5 +252,5 @@ void loop() {
   delay(500);
 
   // // return all layers to the dead slot
-  homeAllLayers();
+  // homeAllLayers();
 }
