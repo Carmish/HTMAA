@@ -187,8 +187,16 @@ void homeAllLayers() {
   runAllToPosition();
 }
 
-// Moves the servo gradually to the target angle.
-void moveAngle(int angle, int stepDelay = SERVO_DELAY) {
+// Prints text on row 0 and pads it to 16 characters, so old text is overwritten.
+void showStatus(const char* msg) {
+  lcd.setCursor(0, 0);
+  lcd.print(msg);
+  for (int i = strlen(msg); i < 16; i++) lcd.print(' ');
+}
+
+// Moves the servo gradually to the target angle. msg is optional.
+void moveAngle(int angle, const char* msg = nullptr, int stepDelay = SERVO_DELAY) {
+  if (msg) showStatus(msg);
   angle = constrain(angle, 0, 180);
 
   while (currentAngle != angle) {
@@ -198,6 +206,10 @@ void moveAngle(int angle, int stepDelay = SERVO_DELAY) {
     delay(stepDelay);
   }
 }
+
+void servoOpen()  { moveAngle(OPEN_ANGLE,  "Opening..."); }
+void servoThrow() { moveAngle(THROW_ANGLE, "Throwing..."); }
+void servoPress() { moveAngle(PRESS_ANGLE, "Pressing..."); }
 
 // ---------- Arduino entry points ----------
 void setup() {
@@ -218,7 +230,7 @@ void setup() {
 
 void loop() {
   // measure resistor and display measurement
-  moveAngle(PRESS_ANGLE);
+  servoPress();
   delay(500);
   float ohm = measureAndShow();
 
@@ -234,11 +246,11 @@ void loop() {
   runAllToPosition();
 
   // // servo lifts and throws the resistor to the bin
-  moveAngle(THROW_ANGLE);
+  servoThrow();
   delay(500);  // let it fall off
 
   // // open servo again for the next resistor
-  moveAngle(OPEN_ANGLE);
+  servoOpen();
   delay(500);
 
   // // return all layers to the dead slot
