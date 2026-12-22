@@ -27,7 +27,8 @@ const int PRESS_ANGLE  = 180;
 const int START_ANGLE  = OPEN_ANGLE;
 
 const int SERVO_STEP   = 2;   // degrees per update
-const int SERVO_DELAY  = 30;  // ms between updates
+const int SERVO_DELAY  = 30;  // ms between updates (normal speed)
+const int THROW_DELAY  = 10;  // ms between updates when throwing (lower = faster)
 
 Servo servo;
 int currentAngle = START_ANGLE;
@@ -236,7 +237,7 @@ void showLine(int row, const char* msg) {
 }
 
 void servoOpen()  { showLine(0, "Opening..."); showLine(1, ""); moveAngle(OPEN_ANGLE); }
-void servoThrow() { showLine(0, "Throwing..."); moveAngle(THROW_ANGLE); }
+void servoThrow() { showLine(0, "Throwing..."); moveAngle(THROW_ANGLE, THROW_DELAY);} // throw it off faster than regular speed
 void servoPress() { showLine(0, "Pressing..."); moveAngle(PRESS_ANGLE); }
 
 // ---------- Conveyor ----------
@@ -374,7 +375,7 @@ void loop() {
 
   // // servo lifts and throws the resistor to the bin
   servoThrow();
-  delay(500);  // let it fall off
+  delay(1000);  // let it fall off
 
   // // open servo again for the next resistor
   servoOpen();
