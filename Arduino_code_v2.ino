@@ -55,6 +55,13 @@ AccelStepper layers[NUM_LAYERS] = {
   AccelStepper(AccelStepper::DRIVER, 12, 13)   // L3
 };
 
+// ---------- Conveyor (loads resistors) ----------
+const int  CONVEYOR_STEP_PIN       = A5;             // DIR is wired to 5V, so it only turns one way
+const int  RESISTORS_PER_TURN      = 12;
+const float CONVEYOR_RPM           = 10.0;
+const unsigned int CONVEYOR_HALF_STEP_US = 30000000.0 / (CONVEYOR_RPM * STEPS_PER_REV);
+const int  DROP_TIME               = 500;            // ms for the resistor to land
+
 // ---------- Limit switches (homing) ----------
 // Order matches layers[]: L1, L2, L3
 const int LIMIT_PINS[NUM_LAYERS] = {A1, A2, A3};
@@ -232,6 +239,33 @@ void servoOpen()  { showLine(0, "Opening..."); showLine(1, ""); moveAngle(OPEN_A
 void servoThrow() { showLine(0, "Throwing..."); moveAngle(THROW_ANGLE); }
 void servoPress() { showLine(0, "Pressing..."); moveAngle(PRESS_ANGLE); }
 
+// ---------- Conveyor ----------
+// Turns the conveyor 1/12 turn, which drops one resistor onto the ohmmeter.
+void dropResistor() {
+  static int  drops    = 0;   // resistors dropped in this turn
+  static long position = 0;   // steps made in this turn
+
+  showLine(0, "Loading...");
+  showLine(1, "");
+
+  // 3200 / 12 is not a whole number, so aim for the exact place of each drop.
+  // This way the rounding never adds up.
+  drops++;
+  long target = drops * STEPS_PER_REV / RESISTORS_PER_TURN;
+
+  while (position < target) {
+    digitalWrite(CONVEYOR_STEP_PIN, HIGH);
+    delayMicroseconds(CONVEYOR_HALF_STEP_US);
+    digitalWrite(CONVEYOR_STEP_PIN, LOW);
+    delayMicroseconds(CONVEYOR_HALF_STEP_US);
+    position++;
+  }
+
+  if (drops == RESISTORS_PER_TURN) { drops = 0; position = 0; }   // full turn done
+
+  delay(DROP_TIME);
+}
+
 // ---------- Homing ----------
 // True if the switch is in the wanted state. Reads twice to ignore short noise spikes.
 bool switchIs(int layer, bool pressed) {
@@ -305,6 +339,8 @@ void homeAll() {
 
 // ---------- Arduino entry points ----------
 void setup() {
+  pinMode(CONVEYOR_STEP_PIN, OUTPUT);
+
   for (int i = 0; i < NUM_LAYERS; i++) {
     layers[i].setMaxSpeed(STEPPER_MAX_SPEED);
     layers[i].setAcceleration(STEPPER_ACCELERATION);
@@ -324,6 +360,9 @@ void setup() {
 }
 
 void loop() {
+  // drop one resistor onto the ohmmeter (the servo is open here)
+  dropResistor();
+
   // measure resistor and display measurement
   servoPress();
   delay(500);
