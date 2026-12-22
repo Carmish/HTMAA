@@ -19,7 +19,7 @@ Layer L3 = {1001, 7001, true};    // 6 bins of 1000, bin 7 open-ended
 LiquidCrystal lcd(7, 6, 5, 4, 3, 2);
 
 // ---------- Servo ----------
-const int SERVO_PIN    = A1;
+const int SERVO_PIN    = A4;
 
 const int OPEN_ANGLE   = 90;
 const int THROW_ANGLE  = 0;
@@ -54,6 +54,27 @@ AccelStepper layers[NUM_LAYERS] = {
   AccelStepper(AccelStepper::DRIVER, 10, 11),  // L2
   AccelStepper(AccelStepper::DRIVER, 12, 13)   // L3
 };
+
+// ---------- Limit switches (homing) ----------
+// Order matches layers[]: L1, L2, L3
+const int LIMIT_PINS[NUM_LAYERS] = {A1, A2, A3};
+
+// What the switch output reads while the switch is PRESSED.
+// If homing fails with "stuck pressed" although nothing is pressed, change this to HIGH.
+const int LIMIT_PRESSED = LOW;
+
+// Direction each layer turns to find its switch: -1 or +1 (+1 = towards higher bins)
+const int HOME_DIR[NUM_LAYERS] = {-1, -1, -1};
+
+// Steps from the switch trigger point to the centre of the dead slot (bin 0).
+// Positive = towards higher bins. 3200 steps = 1 bin, about 71 steps = 1 degree.
+const long HOME_OFFSET[NUM_LAYERS] = {0, 0, 0};
+
+const float HOME_FAST_SPEED = STEPPER_MAX_SPEED;        // steps/s, first search
+const float HOME_SLOW_SPEED = 100.0;                    // steps/s, precise second touch
+const long  HOME_CLEARANCE  = 100;                      // extra steps after the switch releases
+const long  HOME_MAX_SEARCH = STEPS_PER_CIRCLE + STEPS_PER_SLOT;  // give up after this
+const long  HOME_MAX_RELEASE = STEPS_PER_SLOT;          // switch must release within 1 bin
 
 // ---------- Resistance meter ----------
 const int   ANALOG_PIN = A0;
@@ -211,12 +232,84 @@ void servoOpen()  { showLine(0, "Opening..."); showLine(1, ""); moveAngle(OPEN_A
 void servoThrow() { showLine(0, "Throwing..."); moveAngle(THROW_ANGLE); }
 void servoPress() { showLine(0, "Pressing..."); moveAngle(PRESS_ANGLE); }
 
+// ---------- Homing ----------
+// True if the switch is in the wanted state. Reads twice to ignore short noise spikes.
+bool switchIs(int layer, bool pressed) {
+  if ((digitalRead(LIMIT_PINS[layer]) == LIMIT_PRESSED) != pressed) return false;
+  delayMicroseconds(500);
+  return (digitalRead(LIMIT_PINS[layer]) == LIMIT_PRESSED) == pressed;
+}
+
+// Shows which layer failed and stops the machine, so nothing gets sorted into wrong bins.
+void homingFailed(int layer, const char* reason) {
+  showLine(0, "Homing failed L");
+  lcd.setCursor(15, 0);
+  lcd.print(layer + 1);
+  showLine(1, reason);
+  while (true) { }   // fix the problem, then press reset
+}
+
+// Turns all layers at the same time until each switch is pressed (or released).
+// towardSwitch: true = search direction, false = back away.
+void runUntilSwitch(bool pressed, bool towardSwitch, float speed, long maxSteps, const char* failReason) {
+  bool done[NUM_LAYERS];
+  for (int i = 0; i < NUM_LAYERS; i++) {
+    done[i] = false;
+    layers[i].setCurrentPosition(0);   // count the steps of this move from 0
+    layers[i].setSpeed((towardSwitch ? HOME_DIR[i] : -HOME_DIR[i]) * speed);
+  }
+
+  int remaining = NUM_LAYERS;
+  while (remaining > 0) {
+    for (int i = 0; i < NUM_LAYERS; i++) {
+      if (done[i]) continue;
+
+      if (switchIs(i, pressed)) {
+        layers[i].setCurrentPosition(layers[i].currentPosition());   // stop here
+        done[i] = true;
+        remaining--;
+      } else if (labs(layers[i].currentPosition()) >= maxSteps) {
+        homingFailed(i, failReason);
+      } else {
+        layers[i].runSpeed();
+      }
+    }
+  }
+}
+
+// Backs all layers off their switches, plus a little clearance.
+void releaseSwitches() {
+  runUntilSwitch(false, false, HOME_FAST_SPEED, HOME_MAX_RELEASE, "stuck pressed");
+  for (int i = 0; i < NUM_LAYERS; i++) layers[i].move(-HOME_DIR[i] * HOME_CLEARANCE);
+  runAllToPosition();
+}
+
+// Finds the dead slot (bin 0) of every layer and makes it position 0.
+void homeAll() {
+  showLine(0, "Homing...");
+  showLine(1, "");
+
+  releaseSwitches();   // in case a layer already sits on its switch
+  runUntilSwitch(true, true, HOME_FAST_SPEED, HOME_MAX_SEARCH, "switch not found");
+  releaseSwitches();
+  runUntilSwitch(true, true, HOME_SLOW_SPEED, HOME_MAX_RELEASE, "switch not found");
+
+  // go from the switch to the centre of the dead slot
+  for (int i = 0; i < NUM_LAYERS; i++) layers[i].move(HOME_OFFSET[i]);
+  runAllToPosition();
+  for (int i = 0; i < NUM_LAYERS; i++) layers[i].setCurrentPosition(0);
+
+  showLine(0, "Homing done");
+  delay(500);
+}
+
 // ---------- Arduino entry points ----------
 void setup() {
   for (int i = 0; i < NUM_LAYERS; i++) {
     layers[i].setMaxSpeed(STEPPER_MAX_SPEED);
     layers[i].setAcceleration(STEPPER_ACCELERATION);
-    layers[i].setCurrentPosition(0);   // each layer must be on its dead slot at power-up
+    // pull-up keeps the pin from floating; not used for modules that go HIGH when pressed
+    pinMode(LIMIT_PINS[i], LIMIT_PRESSED == LOW ? INPUT_PULLUP : INPUT);
   }
 
   lcd.begin(16, 2);
@@ -226,6 +319,8 @@ void setup() {
   servo.attach(SERVO_PIN);
   servo.write(START_ANGLE);  // jumps to start position at full speed
   delay(1000);                // let it arrive
+
+  homeAll();                  // find bin 0 on every layer
 }
 
 void loop() {
